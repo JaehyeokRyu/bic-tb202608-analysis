@@ -62,6 +62,21 @@ root -l -b -q "qa/dwc/DWC_FADC_DrawCalibrated.C(782,\"$DATA\",\"results_dwc_comb
 
 이 단계는 에너지 분석 이벤트에 DWC 좌표를 짝지어 보는 QA다. 위치나 궤적 컷을 본 분석에 연결할 때는 먼저 같은 trigger에서 볼 변수와 컷 범위를 정하고, 누락·중복·시간 계산 실패 처리와 컷 전후 이벤트 수 및 분해능을 확인한다.
 
+## 4. 상관 컷과 위치 컷 시험하기
+
+[DWC_CutQA.C](../qa/dwc/DWC_CutQA.C)는 3절에서 본 분석의 이벤트 목록을 넘겨 만든 DWC ROOT를 읽는다. 같은 실행에서 만든 에너지 분석 출력 폴더와 DWC ROOT를 준다. 결과는 네 번째 인자로 지정한 QA 폴더에 저장한다.
+
+```bash
+root -l -b -q 'qa/dwc/DWC_CutQA.C(782,"results","results_dwc_combined/Run00782_DWC.root","results_dwc_cuts")'
+root -l -b -q 'qa/dwc/DWC_CutQA.C(782,"results","results_dwc_combined/Run00782_DWC.root","results_dwc_cuts_wide",8,12)'
+```
+
+맨 뒤 두 인자는 mm 단위의 상관 컷과 위치 컷이다. 기본 상관 컷은 `|x2-x1| ≤ 5`와 `|y2-y1| ≤ 5`를 모두 요구한다. 기본 위치 컷은 두 챔버의 X·Y 네 좌표를 각각 `±10 mm` 안에서 고른다. 2024년 시험에 사용한 숫자를 2026년 검증의 시작값으로 둔다. [2024 논문 §2.5, Fig. 6](https://arxiv.org/pdf/2604.22647#page=8)
+
+TSV는 전체 에너지 이벤트, DWC 두 대가 모두 유효한 이벤트, 상관 컷만, 위치 컷만, 두 컷 동시 적용의 다섯 경우를 비교한다. DWC 유효 표본을 기준으로 한 통과율도 함께 들어간다. 기존 에너지 방법과 Gaussian fit을 사용하며, fit 상태와 분해능 `σ/μ`를 기록한다. PDF의 첫 장은 컷 경계, 두 번째 장은 면적을 1로 정규화한 에너지 분포다. ROOT의 `decisions` 트리에서 전체 이벤트의 두 챔버 상태와 컷 결과를 볼 수 있다. Bulk 단독 Run 668을 보려면 첫 인자를 `668`로 바꾸고 `results_dwc_bulk/Run00668_DWC.root`를 준다.
+
+Bulk 단독 PDF의 에너지 축은 본 분석의 `BulkSpectra.root`와 같은 3 GeV MC 정규화 전 축이다. TSV의 평균과 폭에는 기존 정규화를 적용한다.
+
 ## 2026년 9월 14일 발표 자료와 비교
 
 - `TB_ana_14Sep_JRyu`의 DWC 캘리브레이션 슬라이드에는 같은 세 위치와 20% leading edge 기준이 나온다. 발표 자료의 peak 탐색 범위는 **140–260번**이고, 현재 [DWCTiming.h](../qa/dwc/DWCTiming.h)의 범위는 **100–260번**이다.

@@ -62,6 +62,21 @@ root -l -b -q "qa/dwc/DWC_FADC_DrawCalibrated.C(782,\"$DATA\",\"results_dwc_comb
 
 This stage pairs DWC coordinates with the existing energy-analysis events for QA. Before enabling a position or track cut in the main analysis, choose the observable and window, agree on how to handle missing or ambiguous coordinates, and compare event counts and resolution with the baseline.
 
+## 4. Test the correlation and geometry cuts
+
+[DWC_CutQA.C](../qa/dwc/DWC_CutQA.C) reads the DWC ROOT file made in section 3 with the prepared event list. Give it the analysis output directory and the DWC ROOT file made from the same event set. It writes a separate QA result.
+
+```bash
+root -l -b -q 'qa/dwc/DWC_CutQA.C(782,"results","results_dwc_combined/Run00782_DWC.root","results_dwc_cuts")'
+root -l -b -q 'qa/dwc/DWC_CutQA.C(782,"results","results_dwc_combined/Run00782_DWC.root","results_dwc_cuts_wide",8,12)'
+```
+
+The last two arguments set the correlation and geometry half-widths in mm. The default correlation condition requires both `|x2-x1| ≤ 5` and `|y2-y1| ≤ 5`. The default geometry condition requires all four coordinates to be within `±10 mm` of zero. The cuts used in the 2024 beam test are starting values for the 2026 QA. [2024 paper, Sec. 2.5 and Fig. 6](https://arxiv.org/pdf/2604.22647#page=8)
+
+The TSV compares all energy events, events with both chambers valid, and the samples selected by each cut or by both together. It reports the passing fraction relative to the valid DWC sample, fit status, and resolution `σ/μ` using the existing energy method and Gaussian fit. The PDF shows the cut boundaries and unit-area energy spectra. The ROOT `decisions` tree records both chamber statuses and the cut results for every original event. For the Bulk-only Run 668, change the first argument to `668` and use `results_dwc_bulk/Run00668_DWC.root`.
+
+The Bulk-only PDF uses the same energy axis as `BulkSpectra.root` before the 3 GeV MC normalization. The TSV applies the existing normalization to the fitted mean and width.
+
 ## Comparison with the 14 September 2026 slides
 
 - The DWC calibration slides in `TB_ana_14Sep_JRyu` show the same three positions and 20% leading-edge threshold. The peak-search range shown there is **samples 140–260**. The current [DWCTiming.h](../qa/dwc/DWCTiming.h) uses **samples 100–260**.
