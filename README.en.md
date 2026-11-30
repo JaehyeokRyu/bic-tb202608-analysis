@@ -125,3 +125,7 @@ root -l -b -q 'RunAnalysis.C("/path/to/event-built","results_trial","BulkRuns_tr
 | `RunAnalysis has not completed` | This is the status in `Validation.txt`. Check the first stage error in the terminal and rerun using the same output name. |
 
 Keep the event-built data and generated results locally. The ROOT files tracked here supply the simulation inputs and the MC profile required by the plotting code. `reference/ControlBulk.dat` is used for the raw-sum closure check during event preparation. The final resolution uses Bulk constants calculated by the current run.
+
+## 7. Delay wire chambers (DWC)
+
+Reproduce the three-point calibration and beam centering, then draw the chamber positions from the same `data/RunNNNNN.root` used by the scan. Pass the prepared event file to inspect DWC coordinates for the same triggers as the energy analysis. [DWC calibration guide](docs/DWCCalibration.md)

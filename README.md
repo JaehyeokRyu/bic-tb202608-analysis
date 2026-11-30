@@ -125,3 +125,7 @@ root -l -b -q 'RunAnalysis.C("/path/to/event-built","results_trial","BulkRuns_tr
 | `RunAnalysis has not completed` | `Validation.txt` 상태다. 터미널에서 먼저 나온 단계 오류를 확인하고 같은 이름으로 다시 실행할 수 있다. |
 
 실데이터 파일과 생성한 분석 결과는 로컬에서 관리한다. 저장소에 포함된 ROOT 파일은 실행에 쓰는 MC 입력과 MC 프로파일이다. `reference/ControlBulk.dat`는 이벤트 준비 중 기존 raw Bulk 합을 대조하는 QA 기준이며, 최종 분해능은 이번 실행에서 계산한 Bulk 상수를 사용한다.
+
+## 7. 와이어챔버 (DWC)
+
+3점 보정과 빔 중심 얼라인을 다시 계산하고, 같은 `data/RunNNNNN.root`에서 DWC 위치를 그릴 수 있다. 기존 에너지 분석의 trigger 목록을 넘기면 같은 이벤트에 대한 DWC 좌표도 확인할 수 있다. [DWC 캘리브레이션 가이드](docs/DWCCalibration.ko.md)
