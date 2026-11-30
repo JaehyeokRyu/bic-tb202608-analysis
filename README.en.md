@@ -109,7 +109,7 @@ As a reference for the default settings, the Run 782 3 GeV sample gives 10.99% f
 - **Calibration runs.** For a replacement run recorded under the same setup, change the `run` column in [BulkRuns.tsv](reference/BulkRuns.tsv) or [SFILRuns.tsv](reference/SFILRuns.tsv). To use another TSV, pass the Bulk list as the third argument of `RunAnalysis.C` and the SFIL list as the fourth. An empty string uses the corresponding default list.
 - **Bulk scan points.** Add one `{run, beam energy in GeV}` row to [BulkScanRuns.h](BulkScanRuns.h). Event preparation and the resolution macro read the same list. The plot x-axis follows the highest included Bulk energy. Supply the matching run ROOT, mapping, and both Cherenkov `peak` thresholds. The 3 GeV Run 668 row supplies the current scale.
 - **Combined scan points.** The run list is written in [SumResCalc.C](SumResCalc.C), [PrepareEvents.C](support/PrepareEvents.C), [CombinedExtract.C](support/engines/CombinedExtract.C), and [MatchedExtract.C](support/engines/MatchedExtract.C). Keep these lists aligned when extending the combined scan.
-- **Cut trials.** Scan thresholds are the `cut_mu_minus_nsigma` values in the CH1 and CH2 `peak` rows of [CherenkovCuts.tsv](reference/CherenkovCuts.tsv). Give each trial a distinct second argument to keep its output.
+- **Cut trials.** The [Cherenkov cut guide](docs/CutValidation.md) shows where to edit a value, how to regenerate the peak, integral, and Gaussian-fit plots, and how to compare event counts and energy spectra. Give each trial a distinct output directory as the second argument.
 
 ```bash
 root -l -b -q 'RunAnalysis.C("/path/to/event-built","results_trial","BulkRuns_trial.tsv","")'

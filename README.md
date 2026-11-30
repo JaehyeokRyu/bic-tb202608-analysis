@@ -109,7 +109,7 @@ Bulk+SFIL 스캔에서는 같은 이벤트에서 Bulk 성분과 $E_{\mathrm{Bulk
 - **캘리브레이션 런 교체.** 같은 설정의 런이면 [BulkRuns.tsv](reference/BulkRuns.tsv) 또는 [SFILRuns.tsv](reference/SFILRuns.tsv)의 `run` 열을 바꾼다. 기존 설정을 별도로 쓰려면 복사한 TSV 경로를 `RunAnalysis.C`의 세 번째(Bulk)와 네 번째(SFIL) 인자로 준다. 기본 목록을 쓸 자리는 `""`로 둔다.
 - **Bulk 스캔 점 추가.** [BulkScanRuns.h](BulkScanRuns.h)에서 `{런 번호, 빔 에너지(GeV)}` 한 줄을 추가한다. 준비와 분해능 계산이 목록을 함께 읽고 Bulk 그림의 x축도 맞춰진다. 해당 런의 파일, 연결에 맞는 매핑, 두 `peak` 컷이 필요하다. 현재 스케일에 쓰는 Run 668의 3 GeV 행은 남긴다.
 - **Bulk+SFIL 스캔.** 현재 런 목록은 [SumResCalc.C](SumResCalc.C), [이벤트 준비](support/PrepareEvents.C), [SFIL 추출](support/engines/CombinedExtract.C), [매칭 Bulk 추출](support/engines/MatchedExtract.C)에 명시돼 있다. 모두 같은 런을 사용한다.
-- **컷별 출력 보관.** 스캔의 런별 CH1·CH2 `peak` 값은 [CherenkovCuts.tsv](reference/CherenkovCuts.tsv)의 `cut_mu_minus_nsigma` 열에서 읽는다. 시험 조건을 비교할 때는 두 번째 인자로 서로 다른 폴더 이름을 준다.
+- **컷 변경과 검증.** 숫자를 읽는 위치, 기존 peak·integral·Gaussian fit 그림을 그리는 ROOT 명령, 변경 전후의 이벤트 수와 에너지 분포 비교는 [Cherenkov 컷 가이드](docs/CutValidation.ko.md)에 정리했다. 시험 조건을 비교할 때는 두 번째 인자로 서로 다른 출력 폴더 이름을 준다.
 
 ```bash
 root -l -b -q 'RunAnalysis.C("/path/to/event-built","results_trial","BulkRuns_trial.tsv","")'
