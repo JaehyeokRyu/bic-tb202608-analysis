@@ -129,3 +129,17 @@ Keep the event-built data and generated results locally. The ROOT files tracked 
 ## 7. Delay wire chambers (DWC)
 
 Reproduce the three-point calibration and beam centering, then draw the chamber positions from the same `data/RunNNNNN.root` used by the scan. Pass the prepared event file to inspect DWC coordinates for the same triggers as the energy analysis. [DWC calibration guide](docs/DWCCalibration.md)
+
+## 8. Bulk peak NPe
+
+[CalcBulkNPe.C](CalcBulkNPe.C) reads the run ROOT file. For each waveform, it subtracts the mean of samples 0–9 from the peak in samples 20–50 and divides by the single-photoelectron peak ADC height. Pass a different value as the second argument if it changes. The `integratedADC` branch stores the integral in ADC units.
+
+```bash
+root -l -b -q 'CalcBulkNPe.C(668,1.333,"/path/to/event-built","results_npe")'
+```
+
+[SumBulkNPe.C](SumBulkNPe.C) matches `Run00668_PeakNPe.root` to the triggers in `BulkEvents.root` from the Bulk energy analysis. Its output, `Run00668_PeakNPeEvents.root`, has one row per selected event with `npeByReadout[30]`, `npeByModule[15]`, and `totalNPe`. The `geometry` tree gives the readout order. The module index is `3*z+y`. Each module sum adds the counts from both readout ends.
+
+```bash
+root -l -b -q 'SumBulkNPe.C(668,"results_npe","results/Events/BulkEvents.root")'
+```

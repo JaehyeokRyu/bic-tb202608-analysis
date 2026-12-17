@@ -3,41 +3,11 @@
 // Raw reader for the current approved analysis. This stage does event selection
 // and matching. BulkResolution.C and SumResCalc.C apply the constants and fit the spectra.
 #include "BICCommon.h"
+#include "BulkReadoutMap.h"
 #include "native/CherenkovSelection.h"
 #include <TMD5.h>
 namespace inputs2026 {
 using namespace bic;
-using Geometry = std::array<int, 5>; // z,y,side,MID,CID
-std::vector<Geometry> geometry(const fs::path &path) {
-  std::ifstream f(path);
-  require(bool(f), "Missing dated map");
-  std::string l;
-  std::regex pattern(R"(chMap\s*\[\s*\{\s*(\d+)\s*,\s*(\d+)\s*\}\s*\]\s*=\s*\{([^}]+)\})");
-  std::map<std::pair<int, int>, std::array<int, 5>> m;
-  while (std::getline(f, l)) {
-    if (l.find_first_not_of(" \t") == std::string::npos ||
-        l.substr(l.find_first_not_of(" \t"), 2) == "//")
-      continue;
-    std::smatch match;
-    if (!std::regex_search(l, match, pattern))
-      continue;
-    auto v = split(match[3], ',');
-    require(v.size() == 5, "Map schema");
-    std::array<int, 5> a;
-    for (int i = 0; i < 5; ++i)
-      a[i] = std::stoi(v[i]);
-    m[{std::stoi(match[1]), std::stoi(match[2])}] = a;
-  }
-  std::vector<Geometry> result;
-  for (auto &entry : m) {
-    auto &v = entry.second;
-    if (v[0] == 1 && v[3] < 5)
-      result.push_back({v[3], v[4], v[1], entry.first.first, entry.first.second});
-  }
-  std::sort(result.begin(), result.end());
-  require(result.size() == 30, "Bare Bulk map must contain30 readouts");
-  return result;
-}
 struct Sample {
   double raw = std::numeric_limits<double>::quiet_NaN(),
          ped = std::numeric_limits<double>::quiet_NaN();
@@ -110,10 +80,8 @@ void bareBulk(const fs::path &data, const fs::path &out, const fs::path &package
   require(!target.IsZombie(), "Cannot write Bulk events");
   for (int run : runs) {
     bool central = run == 631 || run == 734;
-    std::string map = run == 631   ? "caloMap_260826.h"
-                      : run == 734 ? "caloMap_260827_SFIL.h"
-                                   : "caloMap_260827.h";
-    auto geom = geometry(package.parent_path() / "maps" / map);
+    std::string map = bulkMapName(run);
+    auto geom = readBulkGeometry(package.parent_path() / "maps" / map);
     TFile input((data / Form("Run%05d.root", run)).c_str(), "READ");
     require(!input.IsZombie(), "Missing raw run");
     std::array<std::map<UInt_t, Sample>, 30> q;

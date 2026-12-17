@@ -129,3 +129,17 @@ root -l -b -q 'RunAnalysis.C("/path/to/event-built","results_trial","BulkRuns_tr
 ## 7. 와이어챔버 (DWC)
 
 3점 보정과 빔 중심 얼라인을 다시 계산하고, 같은 `data/RunNNNNN.root`에서 DWC 위치를 그릴 수 있다. 기존 에너지 분석의 trigger 목록을 넘기면 같은 이벤트에 대한 DWC 좌표도 확인할 수 있다. [DWC 캘리브레이션 가이드](docs/DWCCalibration.ko.md)
+
+## 8. Bulk peak NPe
+
+[CalcBulkNPe.C](CalcBulkNPe.C)는 런 ROOT에서 파형마다 샘플 0–9의 평균을 빼고, 샘플 20–50의 peak 높이를 1 p.e.당 peak ADC인 `1.333`으로 나눈다. 다른 값을 쓰려면 두 번째 인자를 바꾼다. `integratedADC`는 ADC 단위로 기록한다.
+
+```bash
+root -l -b -q 'CalcBulkNPe.C(668,1.333,"/path/to/event-built","results_npe")'
+```
+
+[SumBulkNPe.C](SumBulkNPe.C)는 위에서 만든 `Run00668_PeakNPe.root`와 기존 에너지 분석이 준비한 `BulkEvents.root`를 같은 trigger로 맞춘다. 원래 Bulk에서 선택한 이벤트마다 `npeByReadout[30]`, `npeByModule[15]`, `totalNPe`를 `Run00668_PeakNPeEvents.root`의 `events` 트리에 기록한다. readout 순서는 `geometry` 트리에서 확인할 수 있고, 모듈 인덱스는 `3*z+y`다. 모듈 NPe는 양쪽 readout의 합이다.
+
+```bash
+root -l -b -q 'SumBulkNPe.C(668,"results_npe","results/Events/BulkEvents.root")'
+```
