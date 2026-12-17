@@ -4,9 +4,11 @@
 // 매 이벤트에 대해 E = g * sum(C_Bulk * ADC) + E_SFIL.
 // SFIL의 전자/뮤온 유래 상수 두 가지를 같은 이벤트에 적용한다.
 void SumResCalc(const char *workDirectory = "results",
-                const char *eventDirectory = "") {
+                const char *eventDirectory = "",
+                const char *fitModel = "gaussian") {
   using namespace bic;
   try {
+    const bool useCrystalBall = energyFitModel(fitModel) == EnergyFitModel::CrystalBall;
     fs::path work(workDirectory);
     fs::path out = work / "Energy";
     auto prep = *eventDirectory ? fs::path(eventDirectory) : work / "Events";
@@ -76,7 +78,11 @@ void SumResCalc(const char *workDirectory = "results",
         std::string label = methods[i] + "_Run" + std::to_string(run);
         auto hist =
             histogram("hEnergy_" + label, *spectra[i], 800, -500, 10000);
-        auto fit = gaussian(*hist, "fGaussian_" + label, true);
+        auto fit = useCrystalBall ? crystalBall(*hist, "fCrystalBall_" + label)
+                                  : gaussian(*hist, "fGaussian_" + label, true);
+        if (useCrystalBall && !fit.valid)
+          std::cerr << "Crystal Ball fit failed for " << label << " (status "
+                    << fit.status << ")\n";
         rows.push_back(combinedInput::fitSummary(run, beamGeV[scan], methods[i],
                                                  *hist, fit));
         output.cd();
@@ -85,6 +91,9 @@ void SumResCalc(const char *workDirectory = "results",
           fit.function->Write();
       }
     }
+    output.cd();
+    if (useCrystalBall)
+      TNamed("EnergyFitModel", fitModel).Write();
     combinedInput::writeFits(out / "CombinedFits.tsv", rows);
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

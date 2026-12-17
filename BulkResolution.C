@@ -6,9 +6,11 @@
 // The 3 GeV electron MC mean sets the final energy scale.
 void BulkResolution(const char *workDirectory = "results",
                     const char *referenceDirectory = "reference",
-                    const char *eventDirectory = "") {
+                    const char *eventDirectory = "",
+                    const char *fitModel = "gaussian") {
   using namespace bic;
   try {
+    const bool useCrystalBall = energyFitModel(fitModel) == EnergyFitModel::CrystalBall;
     bool hasScaleRun = false;
     for (const auto &point : bulkScanRuns)
       if (point.run == 668 && point.energyGeV == 3.0)
@@ -33,9 +35,28 @@ void BulkResolution(const char *workDirectory = "results",
     auto muonConstants = constants(work / "Bulk/BulkMuon.dat");
     auto uniform = bulkScanInput::uniformReferences(input, target, mmc, mcMean);
     double ke = uniform.electron, km = uniform.muon;
-    std::map<std::pair<int, std::string>, Fit> fits;
+    std::map<int, Fit> rawFits;
+    std::map<std::string, double> anchorMeans;
     std::map<int, std::pair<Long64_t, size_t>> counts;
     std::vector<Row> rows;
+    auto fitSpectrum = [&](TH1D &hist, const std::string &name, int run,
+                           const std::string &method) {
+      if (!useCrystalBall || run == 668) {
+        auto f = gaussian(hist, name, false);
+        require(f.valid, "Bare Bulk Gaussian failed for " + name);
+        if (run == 668)
+          anchorMeans[method] = f.mean;
+        if (!useCrystalBall)
+          return f;
+        // The Gaussian in this branch supplies the common energy scale.
+        hist.GetListOfFunctions()->Delete();
+      }
+      auto f = crystalBall(hist, name);
+      if (!f.valid)
+        std::cerr << "Crystal Ball fit failed for " << name << " (status "
+                  << f.status << ")\n";
+      return f;
+    };
     for (const auto &point : bulkScanRuns) {
       int run = point.run;
       auto a = bulkScanInput::readEvents(input, run);
@@ -44,12 +65,12 @@ void BulkResolution(const char *workDirectory = "results",
         raw.push_back(sum30(q.data()));
       auto hraw = histogram("hRawTotal_Run" + std::to_string(run), raw, 1000,
                             -500 / ke, 10000 / ke);
-      auto r = gaussian(*hraw, "fRawTotal_Run" + std::to_string(run), false);
-      require(r.valid, "Bare Bulk raw Gaussian failed");
+      auto r = fitSpectrum(*hraw, "fRawTotal_Run" + std::to_string(run), run, "raw");
       target.cd();
       hraw->Write();
-      r.function->Write();
-      fits[{run, "raw"}] = std::move(r);
+      if (r.function)
+        r.function->Write();
+      rawFits[run] = std::move(r);
       for (std::string method : {"channel_e", "channel_mu"}) {
         bool electron = method == "channel_e";
         const auto &constants = electron ? electronConstants : muonConstants;
@@ -72,9 +93,7 @@ void BulkResolution(const char *workDirectory = "results",
         auto h = histogram("h" + method + "_Run" + std::to_string(run), values,
                            electron ? 1000 : 2000, electron ? -500 : -1000,
                            electron ? 10000 : 39000);
-        auto f =
-            gaussian(*h, "f" + method + "_Run" + std::to_string(run), false);
-        require(f.valid, "Bare Bulk channel Gaussian failed");
+        auto f = fitSpectrum(*h, "f" + method + "_Run" + std::to_string(run), run, method);
         auto row = fitrow(f);
         row["method"] = method;
         row["run"] = std::to_string(run);
@@ -84,21 +103,21 @@ void BulkResolution(const char *workDirectory = "results",
         rows.push_back(row);
         target.cd();
         h->Write();
-        f.function->Write();
-        fits[{run, method}] = std::move(f);
+        if (f.function)
+          f.function->Write();
       }
       counts[run] = {a.selected, a.q.size()};
     }
 
     // Scale the fitted mean and sigma using the 3 GeV MC anchor.
-    double effective = mcMean / fits.at({668, "raw"}).mean,
-           adjustment = mcMean / fits.at({668, "channel_e"}).mean;
+    double effective = mcMean / anchorMeans.at("raw"),
+           adjustment = mcMean / anchorMeans.at("channel_e");
     double electronScale = electronStartingScale * adjustment;
-    double muonScale = mcMean / fits.at({668, "channel_mu"}).mean;
+    double muonScale = mcMean / anchorMeans.at("channel_mu");
     for (const auto &point : bulkScanRuns) {
       int run = point.run;
       for (std::string method : {"sum_e", "sum_mu"}) {
-        auto row = fitrow(fits.at({run, "raw"}));
+        auto row = fitrow(rawFits.at(run));
         row["method"] = method;
         row["run"] = std::to_string(run);
         row["beamEnergyGeV"] = number(point.energyGeV);
@@ -118,9 +137,15 @@ void BulkResolution(const char *workDirectory = "results",
         for (std::string field :
              {"low", "high", "mean", "meanError", "sigma", "sigmaError"})
           r[field] = number(std::stod(r[field]) * scale);
-      double beam = 1000 * std::stod(r["beamEnergyGeV"]);
-      r["linearity"] = number(std::stod(r["mean"]) / beam);
-      r["linearityError"] = number(std::stod(r["meanError"]) / beam);
+      if (r.at("valid") == "True") {
+        double beam = 1000 * std::stod(r["beamEnergyGeV"]);
+        r["linearity"] = number(std::stod(r["mean"]) / beam);
+        r["linearityError"] = number(std::stod(r["meanError"]) / beam);
+      } else {
+        for (const char *field : {"mean", "meanError", "sigma", "sigmaError",
+                                  "chi2NDF", "resolution", "resolutionError"})
+          r[field].clear();
+      }
     }
     writeTable(out / "BulkFits.tsv", rows,
                {"method", "beamEnergyGeV", "run", "selected", "complete",
@@ -136,6 +161,8 @@ void BulkResolution(const char *workDirectory = "results",
                 {{"name", "MC3GeVAnchor"}, {"value", number(mcMean)}}},
                {"name", "value"});
     target.cd();
+    if (useCrystalBall)
+      TNamed("EnergyFitModel", fitModel).Write();
     TNamed("HistogramScope", "Pre-anchor histograms and fits retained for "
                              "comparison; final anchored "
                              "parameters are in BulkFits.tsv and Scales.tsv")

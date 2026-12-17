@@ -94,7 +94,18 @@ For the 30 active Bulk readouts, calculate $E_{\mathrm{Bulk}}=g\sum_i C_iQ_i$. T
 
 For Bulk + SFIL, compare the Bulk component with $E_{\mathrm{Bulk}}+E_{\mathrm{SFIL}}$ on the same selected events. Both combined variants use the same electron-derived Bulk constants and the same Bulk scale. The `_e` and `_mu` suffixes identify the source of the SFIL constants. The scan beam is electron data in both cases. [CombinedExtract.C](support/engines/CombinedExtract.C) shows the weighted arithmetic sum for the 20 SFIL readouts.
 
-Resolution is $\sigma/\mu$ from a Gaussian fit to the core of the energy distribution. See [FitEnergy.h](FitEnergy.h) for the fit range and uncertainties. The TSV stores `resolution` as a ratio. The figure shows it as a percentage. The response figure shows the fitted mean divided by the beam energy.
+The energy resolution is the fitted core $\sigma/\mu$. Choose the default Gaussian or a Crystal Ball fit with a low-energy tail. [FitEnergy.h](FitEnergy.h) contains the fit windows and uncertainty calculation. The TSV field `resolution` is a ratio, and the figures use percent. The `mean/E_beam` figures show the energy response.
+
+### Choose the final energy fit
+
+Pass `"gaussian"` or `"crystalball"` as the fifth argument to `RunAnalysis.C`. These examples use the default calibration run lists.
+
+```bash
+root -l -b -q 'RunAnalysis.C("/path/to/event-built","results_gaussian","","","gaussian")'
+root -l -b -q 'RunAnalysis.C("/path/to/event-built","results_crystalball","","","crystalball")'
+```
+
+Both fits use the same events, histograms, and Gaussian-derived 3 GeV energy scale. The Crystal Ball fit follows the 2025 CERN convention. It uses the histogram mean ± 2.5 RMS, clipped to the axis limits, and fits the low-energy tail parameters $\alpha$ and $n$ freely. The resolution uses the core $\sigma/\mu$ and the existing propagation of the two parameter errors. A failed fit is recorded in `Energy/*Fits.tsv` with its run, method, status, and `valid=False`. Its resolution fields are blank.
 
 ## 5. Three checks to try yourself
 

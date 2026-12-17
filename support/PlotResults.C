@@ -1,9 +1,17 @@
 // Presentation of saved constants/fits. No event selection or fit is performed.
-#include "BICCommon.h"
+#include "../FitEnergy.h"
 namespace plots2026 {
 using namespace bic;
+EnergyFitModel savedFitModel(const fs::path &path) {
+  TFile spectra(path.c_str(), "READ");
+  require(!spectra.IsZombie(), "Cannot read " + path.string());
+  const auto *model = spectra.Get<TNamed>("EnergyFitModel");
+  return model ? energyFitModel(model->GetTitle()) : EnergyFitModel::Gaussian;
+}
+
 TGraphErrors *graph(const std::vector<Row> &source, const std::string &method,
-                    const std::string &field, bool combined, int color, int marker) {
+                    const std::string &field, bool combined, int color, int marker,
+                    bool useCrystalBall) {
   std::vector<Row> v;
   for (auto &r : source)
     if (r.at("method") == method && (!combined || r.at("role") == "main"))
@@ -11,11 +19,13 @@ TGraphErrors *graph(const std::vector<Row> &source, const std::string &method,
   std::string energy = combined ? "energyGeV" : "beamEnergyGeV";
   std::sort(v.begin(), v.end(),
             [&](auto &a, auto &b) { return std::stod(a.at(energy)) < std::stod(b.at(energy)); });
-  auto *g = new TGraphErrors(v.size());
+  auto *g = new TGraphErrors;
   g->SetName((method + "_" + field).c_str());
-  for (size_t i = 0; i < v.size(); ++i) {
-    auto &r = v[i];
-    require(r.at("valid") == "True", "Invalid fit in plot");
+  for (auto &r : v) {
+    if (r.at("valid") != "True") {
+      require(useCrystalBall, "Invalid fit in plot");
+      continue;
+    }
     double x = std::stod(r.at(energy)), y = std::stod(r.at(field)),
            error = std::stod(r.at(field + "Error"));
     if (field == "resolution") {
@@ -25,8 +35,9 @@ TGraphErrors *graph(const std::vector<Row> &source, const std::string &method,
       y /= 1000 * x;
       error /= 1000 * x;
     }
-    g->SetPoint(i, x, y);
-    g->SetPointError(i, 0, error);
+    int point = g->GetN();
+    g->SetPoint(point, x, y);
+    g->SetPointError(point, 0, error);
   }
   g->SetMarkerStyle(marker);
   g->SetMarkerSize(1.25);
@@ -61,30 +72,48 @@ double scanXMax(const std::vector<Row> &rows, bool combined) {
   return highestEnergy + .25;
 }
 void drawScan(const std::vector<Row> &rows, bool combined, bool response, bool component,
-              TFile &file, const fs::path &out, const std::string &name) {
+              TFile &file, const fs::path &out, const std::string &name,
+              bool useCrystalBall) {
   auto *c = new TCanvas(name.c_str(), name.c_str(), 1100, 760);
   margins();
   double top = response ? 1.3 : component ? 46 : combined ? 22 : 20;
-  gPad->DrawFrame(.35, 0, scanXMax(rows, combined), top,
-                  ((combined ? "Bulk + SFIL6+7, pedestal10" : "Bulk, pedestal10") +
-                   std::string(";Beam energy (GeV);") +
-                   (response ? "Gaussian mean / E_{beam}" : "Gaussian core #sigma/#mu (%)"))
-                      .c_str());
-  auto *l = legend();
   std::vector<std::string> methods =
       combined
           ? (component ? std::vector<std::string>{"bulkPed10Only", "bulkPed10PlusSFIL_e",
                                                   "bulkPed10PlusSFIL_mu"}
                        : std::vector<std::string>{"bulkPed10PlusSFIL_e", "bulkPed10PlusSFIL_mu"})
           : std::vector<std::string>{"channel_e", "channel_mu", "sum_e"};
+  bool hasFailedFit = false;
+  if (useCrystalBall)
+    for (const auto &row : rows) {
+      if (std::find(methods.begin(), methods.end(), row.at("method")) == methods.end() ||
+          (combined && row.at("role") != "main"))
+        continue;
+      if (row.at("valid") != "True") {
+        hasFailedFit = true;
+        continue;
+      }
+      const char *energyField = combined ? "energyGeV" : "beamEnergyGeV";
+      double scale = response ? 1. / (1000 * std::stod(row.at(energyField))) : 100.;
+      std::string field = response ? "mean" : "resolution";
+      top = std::max(top, 1.1 * scale * (std::stod(row.at(field)) +
+                                        std::stod(row.at(field + "Error"))));
+    }
+  std::string modelLabel = useCrystalBall ? "Crystal Ball" : "Gaussian";
+  gPad->DrawFrame(.35, 0, scanXMax(rows, combined), top,
+                  ((combined ? "Bulk + SFIL6+7, pedestal10" : "Bulk, pedestal10") +
+                   std::string(";Beam energy (GeV);") + modelLabel +
+                   (response ? " mean / E_{beam}" : " core #sigma/#mu (%)"))
+                      .c_str());
+  auto *l = legend();
   for (auto &m : methods) {
     bool mu = m.find("_mu") != std::string::npos, uniform = m == "sum_e" || m == "bulkPed10Only";
     int color = uniform ? kBlack : mu ? kBlue + 1 : kRed + 1;
+    int marker = uniform ? 21 : mu ? 24 : 20;
     auto *g = graph(rows, m, response ? "mean" : "resolution", combined, color,
-                    uniform ? 21
-                    : mu    ? 24
-                            : 20);
-    g->Draw("P SAME");
+                    marker, useCrystalBall);
+    if (g->GetN() > 0)
+      g->Draw("P SAME");
     file.cd();
     g->Write();
     std::string label =
@@ -97,37 +126,56 @@ void drawScan(const std::vector<Row> &rows, bool combined, bool response, bool c
   l->Draw();
   note(combined ? "Bulk electron calibration common; only SFIL constants differ"
                 : "Same selected electron events; constants derived from different particles");
+  if (hasFailedFit)
+    note("Failed fit points are listed in the energy fit tables", .24);
   save(*c, out, name, &file);
 }
 void drawRelativeResolution(const std::vector<Row> &rows, bool combined, TFile &file,
-                            const fs::path &out, const std::string &name) {
+                            const fs::path &out, const std::string &name,
+                            bool useCrystalBall) {
   auto *c = new TCanvas(name.c_str(), "Relative core-width difference", 1000, 720);
   margins();
   double xmax = scanXMax(rows, combined);
-  gPad->DrawFrame(
-      .35, -1, xmax, combined ? 11 : 4,
-      "Relative resolution difference;Beam energy (GeV);(R_{#mu}/R_{e}-1) #times100 (%)");
   auto *g = new TGraph;
   g->SetName(name.c_str());
   std::string el = combined ? "bulkPed10PlusSFIL_e" : "channel_e",
               mu = combined ? "bulkPed10PlusSFIL_mu" : "channel_mu",
               ek = combined ? "energyGeV" : "beamEnergyGeV";
+  double ymin = -1, ymax = combined ? 11 : 4;
+  bool hasFailedFit = false;
   for (auto &e : rows)
     if (e.at("method") == el && (!combined || e.at("role") == "main")) {
       auto it = std::find_if(rows.begin(), rows.end(), [&](auto &m) {
         return m.at("method") == mu && m.at("run") == e.at("run");
       });
       require(it != rows.end(), "Paired point");
-      g->SetPoint(g->GetN(), std::stod(e.at(ek)),
-                  100 * (std::stod(it->at("resolution")) / std::stod(e.at("resolution")) - 1));
+      if (useCrystalBall && (e.at("valid") != "True" || it->at("valid") != "True")) {
+        hasFailedFit = true;
+        continue;
+      }
+      double ratio = 100 * (std::stod(it->at("resolution")) /
+                            std::stod(e.at("resolution")) - 1);
+      g->SetPoint(g->GetN(), std::stod(e.at(ek)), ratio);
+      if (useCrystalBall) {
+        ymin = std::min(ymin, ratio - 1);
+        ymax = std::max(ymax, ratio + 1);
+      }
     }
+  gPad->DrawFrame(
+      .35, ymin, xmax, ymax,
+      useCrystalBall
+          ? "Crystal Ball relative resolution difference;Beam energy (GeV);(R_{#mu}/R_{e}-1) #times100 (%)"
+          : "Relative resolution difference;Beam energy (GeV);(R_{#mu}/R_{e}-1) #times100 (%)");
   g->SetMarkerStyle(24);
   g->SetMarkerColor(kBlue + 1);
-  g->Draw("P SAME");
+  if (g->GetN() > 0)
+    g->Draw("P SAME");
   auto *l = new TLine(.35, 0, xmax, 0);
   l->SetLineStyle(2);
   l->Draw();
   note("Paired ratio covariance not evaluated; no ratio error bars", .84);
+  if (hasFailedFit)
+    note("Failed fit points are listed in the energy fit tables", .80);
   file.cd();
   g->Write();
   save(*c, out, name, &file);
@@ -344,20 +392,24 @@ void PlotResults(const char *resultDirectory = "results",
                                     events(eventDirectory);
     if (events.empty())
       events = base / "Events";
+    auto model = savedFitModel(base / "Energy/BulkSpectra.root");
+    require(model == savedFitModel(base / "Energy/CombinedSpectra.root"),
+            "Bulk and combined spectra use different fit models");
+    const bool useCrystalBall = model == EnergyFitModel::CrystalBall;
     fs::create_directories(out);
     TFile f((out / "Figures.root").c_str(), "RECREATE");
     auto bulk = table(base / "Energy/BulkFits.tsv"),
          combined = table(base / "Energy/CombinedFits.tsv");
-    drawScan(bulk, false, false, false, f, out, "01_Bulk_Resolution");
-    drawScan(bulk, false, true, false, f, out, "02_Bulk_Response");
-    drawRelativeResolution(bulk, false, f, out, "03_Bulk_RelativeResolution");
+    drawScan(bulk, false, false, false, f, out, "01_Bulk_Resolution", useCrystalBall);
+    drawScan(bulk, false, true, false, f, out, "02_Bulk_Response", useCrystalBall);
+    drawRelativeResolution(bulk, false, f, out, "03_Bulk_RelativeResolution", useCrystalBall);
     bulkConstants(base / "Bulk", base / "Energy", f, out);
     profile(ref, base / "Bulk", events, f, out);
     sfilConstants(base / "SFIL", f, out);
-    drawScan(combined, true, false, false, f, out, "09_Combined_Resolution");
-    drawRelativeResolution(combined, true, f, out, "09b_Combined_RelativeResolution");
-    drawScan(combined, true, false, true, f, out, "10_Combined_ComponentTotal");
-    drawScan(combined, true, true, true, f, out, "11_Combined_Response");
+    drawScan(combined, true, false, false, f, out, "09_Combined_Resolution", useCrystalBall);
+    drawRelativeResolution(combined, true, f, out, "09b_Combined_RelativeResolution", useCrystalBall);
+    drawScan(combined, true, false, true, f, out, "10_Combined_ComponentTotal", useCrystalBall);
+    drawScan(combined, true, true, true, f, out, "11_Combined_Response", useCrystalBall);
     sfilMuonFits(base / "SFIL", out, f);
     f.cd();
     TNamed("PlotScope", "Figures drawn from saved spectra, constants and fits").Write();

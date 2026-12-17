@@ -94,7 +94,18 @@ Bulk는 활성 30개 readout에 대해 $E_{\mathrm{Bulk}}=g\sum_i C_iQ_i$를 계
 
 Bulk+SFIL 스캔에서는 같은 이벤트에서 Bulk 성분과 $E_{\mathrm{Bulk}}+E_{\mathrm{SFIL}}$을 비교한다. 결합 결과의 Bulk 부분은 전자 유래 상수와 동일한 $g$를 공통으로 사용한다. `_e`와 `_mu`는 SFIL 상수의 출처를 구분한다. 에너지 스캔의 빔은 두 경우 모두 전자다. [CombinedExtract.C](support/engines/CombinedExtract.C)의 SFIL 루프에서 20개 SFIL readout의 $C_iQ_i$ 합을 확인할 수 있다.
 
-분해능은 에너지 히스토그램의 Gaussian 중심부 fit에서 얻은 $\sigma/\mu$다. [FitEnergy.h](FitEnergy.h)에 fit 범위와 오차 계산이 있다. TSV의 `resolution`은 비율이고 그림은 %로 표시한다. `mean/E_beam` 그림에서 비교하는 값은 검출기 에너지 응답이다.
+분해능은 에너지 히스토그램을 피팅해 구한 중심부 $\sigma/\mu$다. 기본 Gaussian과 저에너지 꼬리를 포함하는 Crystal Ball 중 하나를 고를 수 있다. [FitEnergy.h](FitEnergy.h)에 피팅 범위와 오차 계산이 있다. TSV의 `resolution`은 비율이고 그림은 %로 표시한다. `mean/E_beam` 그림에서 비교하는 값은 검출기 에너지 응답이다.
+
+### 최종 에너지 피팅 함수 선택
+
+`RunAnalysis.C`의 다섯 번째 인자에 `"gaussian"` 또는 `"crystalball"`을 준다. 아래 예시는 기본 캘리브레이션 런 목록으로 두 함수를 각각 실행한다.
+
+```bash
+root -l -b -q 'RunAnalysis.C("/path/to/event-built","results_gaussian","","","gaussian")'
+root -l -b -q 'RunAnalysis.C("/path/to/event-built","results_crystalball","","","crystalball")'
+```
+
+두 함수에 같은 이벤트, 히스토그램과 Gaussian으로 정한 3 GeV 에너지 스케일을 사용한다. Crystal Ball은 2025년 CERN 분석과 같이 히스토그램 평균 ± 2.5 RMS에서 축 범위 안의 구간을 피팅한다. 저에너지 쪽 꼬리의 $\alpha$와 $n$은 자유 파라미터이며, 분해능은 중심부 $\sigma/\mu$다. 오차는 기존과 같이 $\mu$와 $\sigma$의 피팅 오차를 전파해 구한다. 피팅에 실패한 런과 방법은 `Energy/*Fits.tsv`의 상태와 `valid=False`로 확인한다. 해당 분해능 수치는 빈 칸으로 둔다.
 
 ## 5. 직접 따라가 볼 세 가지
 
